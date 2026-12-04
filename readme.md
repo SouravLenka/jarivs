@@ -89,6 +89,9 @@ The default local model is `qwen3:4b`. It is a starting point, not a performance
    python run.py
    ```
 
+
+> **Offline note:** The AI, speech transcription, and desktop tool backend are designed to run locally after Ollama and the Whisper model are installed. The existing Eel interface still references several third-party JavaScript/CSS CDNs, so completely offline UI startup is not guaranteed yet. Replacing those CDN references with locally bundled assets is a follow-up task.
+
 ## Configuration
 
 Settings can be changed in `.env`:
