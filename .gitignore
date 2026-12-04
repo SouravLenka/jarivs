@@ -1,1 +1,24 @@
-/envjarvis
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.venv/
+venv/
+env/
+envjarvis/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Local model/cache files
+models/
+.cache/
