@@ -1,61 +1,120 @@
+"""Voice input, speech output, and command routing for Jarvis."""
+import eel
 import pyttsx3
 import speech_recognition as sr
-import eel
-import time
 
-def speak(text):
-    engine = pyttsx3.init('sapi5')
-    voices = engine.getProperty('voices')
-    engine.setProperty('voice', voices[0].id)
-    engine.setProperty('rate',174)
-    eel.DisplayMessage(text)
-    engine.say(text)
-    eel.receiverText(text)
-    engine.runAndWait()
+from engine.config import ASSISTANT_NAME
 
-def takecommand():
-    r = sr.Recognizer()
-    
-    with sr.Microphone() as source:
-        print('listening...')
-        eel.DisplayMessage('listening')
-        r.pause_threshold = 1
-        r.adjust_for_ambient_noise(source)
 
-        audio= r.listen(source, 10, 6)
+def _ui_call(function_name: str, value: str) -> None:
+    """Call a frontend callback when the Eel window is available."""
     try:
-        print('recognizing')
-        eel.DisplayMessage('recognizing')
-        query = r.recognize_google(audio, language='en-in')
-        print(f"user said:{query}")
-        eel.DisplayMessage(query)
-        time.sleep(2)
-    except Exception as e:
-        return""
-    
-    return query.lower()
+        getattr(eel, function_name)(value)
+    except Exception:
+        # The assistant should remain usable from a terminal/test environment.
+        pass
+
+
+def speak(text: str) -> None:
+    """Display and speak a response using the Windows SAPI voice."""
+    message = str(text)
+    _ui_call("DisplayMessage", message)
+    _ui_call("receiverText", message)
+
+    engine = None
+    try:
+        engine = pyttsx3.init("sapi5")
+        voices = engine.getProperty("voices")
+        if voices:
+            engine.setProperty("voice", voices[0].id)
+        engine.setProperty("rate", 174)
+        engine.say(message)
+        engine.runAndWait()
+    except Exception as exc:
+        print(f"[Jarvis TTS] {exc}")
+    finally:
+        if engine is not None:
+            try:
+                engine.stop()
+            except Exception:
+                pass
+
+
+def takecommand(timeout: int = 8, phrase_time_limit: int = 8) -> str:
+    """Listen once and return recognized speech, or an empty string."""
+    recognizer = sr.Recognizer()
+    try:
+        with sr.Microphone() as source:
+            print("[Jarvis] Listening...")
+            _ui_call("DisplayMessage", "Listening...")
+            recognizer.pause_threshold = 0.8
+            recognizer.adjust_for_ambient_noise(source, duration=0.5)
+            audio = recognizer.listen(
+                source,
+                timeout=timeout,
+                phrase_time_limit=phrase_time_limit,
+            )
+
+        _ui_call("DisplayMessage", "Recognizing...")
+        query = recognizer.recognize_google(audio, language="en-in")
+        print(f"[User] {query}")
+        _ui_call("DisplayMessage", query)
+        return query.lower().strip()
+    except sr.WaitTimeoutError:
+        speak("I didn't hear anything. Please try again.")
+    except sr.UnknownValueError:
+        speak("Sorry, I couldn't understand that.")
+    except sr.RequestError:
+        speak("Speech recognition is unavailable. Please check your internet connection.")
+    except Exception as exc:
+        print(f"[Jarvis speech input] {exc}")
+        speak("I couldn't access the microphone. Please check your microphone settings.")
+    return ""
+
+
+def _route_command(query: str) -> None:
+    """Dispatch supported commands to the relevant feature module."""
+    normalized = " ".join(query.lower().strip().split())
+    assistant_prefix = ASSISTANT_NAME.lower() + " "
+    if normalized.startswith(assistant_prefix):
+        normalized = normalized[len(assistant_prefix):].strip()
+
+    if not normalized:
+        speak("Please tell me what you would like me to do.")
+        return
+
+    if normalized.startswith("play ") and " on youtube" in normalized:
+        from engine.features import PlayYoutube
+        PlayYoutube(normalized)
+        return
+
+    from engine.desktop import execute_desktop_command
+    handled, response = execute_desktop_command(normalized)
+    if handled:
+        speak(response)
+    else:
+        speak("I don't know how to do that yet. " + response)
+
 
 @eel.expose
-def allCommands():
-
-    if message ==1: # pyright: ignore[reportUndefinedVariable]
-        query=takecommand()
-        print(query)
-        eel.senderText(query)
-    else:
-        query=message # pyright: ignore[reportUndefinedVariable]
-        eel.senderText(query)
-    try:        
-        if "open" in query:
-            from engine.features import openCommand
-            openCommand(query)
-            
-        elif "on youtube":
-            from engine.features import PlayYoutube
-            PlayYoutube(query)
-
+def allCommands(message=None):
+    """Handle either microphone input or text entered in the Jarvis UI."""
+    try:
+        if message is None or message == 1 or message == "":
+            query = takecommand()
         else:
-            print("i dont run")    
-        eel.ShowHood()
-    except:
-        print("some thing went wrong")
+            query = str(message).strip()
+            _ui_call("senderText", query)
+
+        if not query:
+            return
+
+        _route_command(query)
+    except Exception as exc:
+        print(f"[Jarvis command error] {exc}")
+        speak("Something went wrong while processing that command.")
+    finally:
+        try:
+            eel.ShowHood()
+        except Exception:
+            pass
