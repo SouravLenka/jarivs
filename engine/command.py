@@ -40,7 +40,7 @@ def speak(text: str) -> None:
 
 
 def takecommand(timeout: int = 8, phrase_time_limit: int = 8) -> str:
-    """Listen once and return recognized speech, or an empty string."""
+    """Listen through the microphone and transcribe locally with Whisper."""
     recognizer = sr.Recognizer()
     try:
         with sr.Microphone() as source:
@@ -54,22 +54,20 @@ def takecommand(timeout: int = 8, phrase_time_limit: int = 8) -> str:
                 phrase_time_limit=phrase_time_limit,
             )
 
-        # Speech-to-text is being migrated to a local Whisper model. Until that
-        # milestone is installed, this legacy recognizer may require internet.
-        _ui_call("DisplayMessage", "Recognizing...")
-        query = recognizer.recognize_google(audio, language="en-in")
-        print(f"[User] {query}")
-        _ui_call("DisplayMessage", query)
+        _ui_call("DisplayMessage", "Transcribing locally...")
+        from engine.speech import transcribe_audio
+        query = transcribe_audio(audio)
+        if query:
+            print(f"[User] {query}")
+            _ui_call("DisplayMessage", query)
         return query.lower().strip()
     except sr.WaitTimeoutError:
         speak("I didn't hear anything. Please try again.")
     except sr.UnknownValueError:
         speak("Sorry, I couldn't understand that.")
-    except sr.RequestError:
-        speak("Speech recognition is unavailable. Please check your internet connection.")
     except Exception as exc:
         print(f"[Jarvis speech input] {exc}")
-        speak("I couldn't access the microphone. Please check your microphone settings.")
+        speak(f"Local speech recognition failed: {exc}")
     return ""
 
 
