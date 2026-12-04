@@ -11,7 +11,6 @@ def _ui_call(function_name: str, value: str) -> None:
     try:
         getattr(eel, function_name)(value)
     except Exception:
-        # The assistant should remain usable from a terminal/test environment.
         pass
 
 
@@ -55,6 +54,8 @@ def takecommand(timeout: int = 8, phrase_time_limit: int = 8) -> str:
                 phrase_time_limit=phrase_time_limit,
             )
 
+        # Speech-to-text is being migrated to a local Whisper model. Until that
+        # milestone is installed, this legacy recognizer may require internet.
         _ui_call("DisplayMessage", "Recognizing...")
         query = recognizer.recognize_google(audio, language="en-in")
         print(f"[User] {query}")
@@ -73,7 +74,7 @@ def takecommand(timeout: int = 8, phrase_time_limit: int = 8) -> str:
 
 
 def _route_command(query: str) -> None:
-    """Dispatch supported commands to the relevant feature module."""
+    """Try deterministic actions first, then the local Ollama agent."""
     normalized = " ".join(query.lower().strip().split())
     assistant_prefix = ASSISTANT_NAME.lower() + " "
     if normalized.startswith(assistant_prefix):
@@ -92,8 +93,10 @@ def _route_command(query: str) -> None:
     handled, response = execute_desktop_command(normalized)
     if handled:
         speak(response)
-    else:
-        speak("I don't know how to do that yet. " + response)
+        return
+
+    from engine.ai.agent import run_local_agent
+    speak(run_local_agent(query))
 
 
 @eel.expose
