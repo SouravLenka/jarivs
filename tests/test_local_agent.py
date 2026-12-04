@@ -38,7 +38,8 @@ class LocalAgentTests(unittest.TestCase):
 
         self.assertEqual(result, "Notepad is open.")
         self.assertEqual(len(fake.messages), 2)
-        self.assertEqual(fake.messages[1][0][-1]["content"], "Opened notepad")
+        tool_results = [item["content"] for item in fake.messages[1][0] if item.get("role") == "tool"]
+        self.assertIn("Opened notepad", tool_results)
 
     def test_unknown_tool_is_blocked(self):
         self.assertIn("Blocked unknown tool", _execute_tool("run_shell", {}))
